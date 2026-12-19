@@ -179,7 +179,7 @@ input[type=date]{min-height:50px}
     </section>
 
     <section id="p-shop" hidden>
-      <p class="note">Geschäfte im Umkreis von 5 km um deine Unterkunft, sortiert nach Entfernung.</p>
+      <p class="note">Einkaufen, Medizin, Tanken und Laden im Umkreis von 5 km um deine Unterkunft, sortiert nach Entfernung.</p>
       <div class="chips" id="shopChips"></div>
       <ul class="list" id="shops"></ul>
     </section>
@@ -354,25 +354,28 @@ const pos=el=>el.lat!=null?[el.lat,el.lon]:el.center?[el.center.lat,el.center.lo
 
 // ---------- Einkaufen ----------
 const SHOPCAT=[
-  ['supermarkt','Supermarkt','#000',t=>/^(supermarket|convenience|organic|kiosk)$/.test(t.shop)],
-  ['baecker','Bäcker','#b07a1f',t=>/^(bakery|pastry)$/.test(t.shop)],
-  ['metzger','Metzger','#a23b3b',t=>/^(butcher|deli)$/.test(t.shop)],
+  ['lebensmittel','Lebensmittel','#000',t=>/^(supermarket|convenience|organic|bakery|pastry|butcher|deli|greengrocer|farm|cheese|seafood)$/.test(t.shop)||t.amenity==='marketplace'],
   ['getraenke','Getränke','#2f5d9b',t=>/^(beverages|alcohol|wine)$/.test(t.shop)],
-  ['frisch','Obst, Hofladen, Markt','#00a862',t=>/^(greengrocer|farm)$/.test(t.shop)||t.amenity==='marketplace'],
+  ['tabak','Tabak & Kiosk','#8a6d3b',t=>/^(tobacco|e-cigarette|kiosk|newsagent)$/.test(t.shop)],
   ['drogerie','Drogerie','#7b4fa3',t=>t.shop==='chemist'],
-  ['apotheke','Apotheke','#d92d2d',t=>t.amenity==='pharmacy'],
-  ['tanken','Tankstelle','#6e6e73',t=>t.amenity==='fuel']];
+  ['medizin','Medizin','#d92d2d',t=>/^(pharmacy|doctors|dentist|hospital|clinic)$/.test(t.amenity)],
+  ['tanken','Tankstellen','#6e6e73',t=>t.amenity==='fuel'],
+  ['laden','Ladesäulen','#00a862',t=>t.amenity==='charging_station']];
+const SUB={supermarket:'Supermarkt',convenience:'Lebensmittelladen',organic:'Bioladen',bakery:'Bäckerei',pastry:'Konditorei',butcher:'Metzgerei',deli:'Feinkost',greengrocer:'Obst & Gemüse',farm:'Hofladen',cheese:'Käse',seafood:'Fisch',marketplace:'Wochenmarkt',beverages:'Getränkemarkt',alcohol:'Spirituosen',wine:'Weinhandlung',tobacco:'Tabakladen','e-cigarette':'E-Zigaretten',kiosk:'Kiosk',newsagent:'Zeitschriften & Tabak',chemist:'Drogerie',pharmacy:'Apotheke',doctors:'Arztpraxis',dentist:'Zahnarzt',hospital:'Krankenhaus',clinic:'Klinik',fuel:'Tankstelle',charging_station:'Ladesäule'};
+const subOf=t=>{const k=t.shop||t.amenity;let x=SUB[k]||'';
+  if(k==='charging_station'){const n=+t.capacity;x+=(n?` · ${n} Ladepunkt${n>1?'e':''}`:'')+(Object.keys(t).some(k=>/^socket:.*(ccs|chademo)/.test(k))?' · Schnellladen':'')}
+  if(/^(doctors|clinic)$/.test(k)&&t['healthcare:speciality'])x+=' · '+t['healthcare:speciality'].split(';')[0];return x};
 const shopCat=t=>SHOPCAT.find(c=>c[3](t));
 const catById=(list,id)=>list.find(c=>c[0]===id)||list[list.length-1];
 async function loadShops(){if(st.shopsLoaded||!st.to)return;st.shopsLoaded=true;const dest=st.to;
-  const cached=cget('shops');if(cached){st.shops=cached.map(s=>({...s,c:catById(SHOPCAT,s.c)}));renderShops();return}
+  const cached=cget('shops2');if(cached){st.shops=cached.map(s=>({...s,c:catById(SHOPCAT,s.c)}));renderShops();return}
   $('shops').innerHTML='<li class="msg load">Geschäfte werden gesucht …</li>';
   const a=`around:5000,${dest.lat},${dest.lon}`;
-  const q=`[out:json][timeout:40];(nwr["shop"~"^(supermarket|convenience|organic|kiosk|bakery|pastry|butcher|deli|beverages|alcohol|wine|greengrocer|farm|chemist)$"](${a});nwr["amenity"~"^(marketplace|pharmacy|fuel)$"](${a}););out center tags;`;
+  const q=`[out:json][timeout:40];(nwr["shop"~"^(supermarket|convenience|organic|bakery|pastry|butcher|deli|greengrocer|farm|cheese|seafood|beverages|alcohol|wine|tobacco|e-cigarette|kiosk|newsagent|chemist)$"](${a});nwr["amenity"~"^(marketplace|pharmacy|doctors|dentist|hospital|clinic|fuel|charging_station)$"](${a}););out center tags;`;
   try{const d=await overpass(q);if(dest!==st.to)return;
     st.shops=d.elements.map(el=>{const p=pos(el),c=shopCat(el.tags||{});if(!p||!c)return null;const t=el.tags;
-      return{p,c,name:t.name||t.brand||c[1],brand:t.brand&&t.brand!==t.name?t.brand:'',addr:[t['addr:street']&&(t['addr:street']+' '+(t['addr:housenumber']||'')).trim(),t['addr:city']].filter(Boolean).join(', '),oh:t.opening_hours||'',web:t.website||t['contact:website']||'',d:hav([dest.lat,dest.lon],p)}}).filter(Boolean).sort((a,b)=>a.d-b.d);
-    cset('shops',st.shops.map(s=>({...s,c:s.c[0]})));renderShops()}
+      return{p,c,sub:subOf(t),name:t.name||t.brand||t.operator||SUB[t.shop||t.amenity]||c[1],brand:t.brand&&t.brand!==t.name?t.brand:'',addr:[t['addr:street']&&(t['addr:street']+' '+(t['addr:housenumber']||'')).trim(),t['addr:city']].filter(Boolean).join(', '),oh:t.opening_hours||'',web:t.website||t['contact:website']||'',d:hav([dest.lat,dest.lon],p)}}).filter(Boolean).sort((a,b)=>a.d-b.d);
+    cset('shops2',st.shops.map(s=>({...s,c:s.c[0]})));renderShops()}
   catch{if(dest!==st.to)return;st.shopsLoaded=false;$('shops').innerHTML='<li class="msg err">Die Geschäfte konnten gerade nicht geladen werden, die Kartendienste sind ausgelastet. Tipp gleich noch einmal auf „Einkaufen“.</li>'}}
 function chips(el,cats,list,cur,on){const counts={};list.forEach(x=>counts[x.c[0]]=(counts[x.c[0]]||0)+1);
   el.innerHTML=`<button type="button" class="chip" data-c="alle" aria-pressed="${cur==='alle'}">Alle ${list.length}</button>`+cats.filter(c=>counts[c[0]]).map(c=>`<button type="button" class="chip" data-c="${c[0]}" aria-pressed="${cur===c[0]}">${c[1]} ${counts[c[0]]}</button>`).join('');
@@ -382,8 +385,8 @@ function renderShops(){const list=st.shops.filter(s=>st.shopCat==='alle'||s.c[0]
   chips($('shopChips'),SHOPCAT,st.shops,st.shopCat,c=>{st.shopCat=c;renderShops()});
   layers.shop.clearLayers();L.marker([st.to.lat,st.to.lon],{icon:pin('#000')}).bindTooltip('Unterkunft').addTo(layers.shop);
   L.circle([st.to.lat,st.to.lon],{radius:5000,color:'#000',weight:1,fillOpacity:.03}).addTo(layers.shop);
-  list.forEach(s=>L.marker(s.p,{icon:pin(s.c[2])}).bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.c[1])} · ${km(s.d)}${s.oh?'<br>'+esc(s.oh):''}`).addTo(layers.shop));
-  $('shops').innerHTML=list.length?list.map((s,i)=>`<li class="item" data-i="${i}"><span class="ic" style="background:${s.c[2]};color:#fff">${esc(s.c[1][0])}</span><span class="tx"><b>${esc(s.name)}</b>${s.brand?' · '+esc(s.brand):''}<small>${esc(s.c[1])}${s.addr?' · '+esc(s.addr):''}</small>${s.oh?`<small>Öffnungszeiten: ${esc(s.oh)}</small>`:''}<small><a href="${navLink(s.p)}" target="_blank" rel="noopener">Route</a>${/^https?:\/\//.test(s.web)?` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>`:''}</small></span><span class="meta">${km(s.d)}</span></li>`).join(''):'<li class="msg">Im Umkreis von 5 km wurden keine Geschäfte in den OpenStreetMap-Daten gefunden.</li>';
+  list.forEach(s=>L.marker(s.p,{icon:pin(s.c[2])}).bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.sub||s.c[1])} · ${km(s.d)}${s.oh?'<br>'+esc(s.oh):''}`).addTo(layers.shop));
+  $('shops').innerHTML=list.length?list.map((s,i)=>`<li class="item" data-i="${i}"><span class="ic" style="background:${s.c[2]};color:#fff">${esc(s.c[1][0])}</span><span class="tx"><b>${esc(s.name)}</b>${s.brand?' · '+esc(s.brand):''}<small>${esc(s.sub||s.c[1])}${s.addr?' · '+esc(s.addr):''}</small>${s.oh?`<small>Öffnungszeiten: ${esc(s.oh)}</small>`:''}<small><a href="${navLink(s.p)}" target="_blank" rel="noopener">Route</a>${/^https?:\/\//.test(s.web)?` · <a href="${esc(s.web)}" target="_blank" rel="noopener">Website</a>`:''}</small></span><span class="meta">${km(s.d)}</span></li>`).join(''):'<li class="msg">Im Umkreis von 5 km wurden keine Geschäfte in den OpenStreetMap-Daten gefunden.</li>';
   $('shops').onclick=e=>{const li=e.target.closest('[data-i]');if(li&&!e.target.closest('a'))map.setView(list[+li.dataset.i].p,16)}}
 
 // ---------- Ausflüge ----------
