@@ -362,9 +362,10 @@ const SHOPCAT=[
   ['tanken','Tankstellen','#6e6e73',t=>t.amenity==='fuel'],
   ['laden','Ladesäulen','#00a862',t=>t.amenity==='charging_station']];
 const SUB={supermarket:'Supermarkt',convenience:'Lebensmittelladen',organic:'Bioladen',bakery:'Bäckerei',pastry:'Konditorei',butcher:'Metzgerei',deli:'Feinkost',greengrocer:'Obst & Gemüse',farm:'Hofladen',cheese:'Käse',seafood:'Fisch',marketplace:'Wochenmarkt',beverages:'Getränkemarkt',alcohol:'Spirituosen',wine:'Weinhandlung',tobacco:'Tabakladen','e-cigarette':'E-Zigaretten',kiosk:'Kiosk',newsagent:'Zeitschriften & Tabak',chemist:'Drogerie',pharmacy:'Apotheke',doctors:'Arztpraxis',dentist:'Zahnarzt',hospital:'Krankenhaus',clinic:'Klinik',fuel:'Tankstelle',charging_station:'Ladesäule'};
+const SPEC={general:'Allgemeinmedizin',paediatrics:'Kinderarzt',dentistry:'Zahnmedizin',orthopaedics:'Orthopädie',ophthalmology:'Augenarzt',dermatology:'Hautarzt',gynaecology:'Frauenarzt',internal:'Innere Medizin',otolaryngology:'HNO',emergency:'Notfall',urology:'Urologie',psychiatry:'Psychiatrie',radiology:'Radiologie',surgery:'Chirurgie',physiotherapy:'Physiotherapie'};
 const subOf=t=>{const k=t.shop||t.amenity;let x=SUB[k]||'';
   if(k==='charging_station'){const n=+t.capacity;x+=(n?` · ${n} Ladepunkt${n>1?'e':''}`:'')+(Object.keys(t).some(k=>/^socket:.*(ccs|chademo)/.test(k))?' · Schnellladen':'')}
-  if(/^(doctors|clinic)$/.test(k)&&t['healthcare:speciality'])x+=' · '+t['healthcare:speciality'].split(';')[0];return x};
+  if(/^(doctors|clinic)$/.test(k)&&t['healthcare:speciality']){const sp=t['healthcare:speciality'].split(';')[0];x+=' · '+(SPEC[sp]||sp)}return x};
 const shopCat=t=>SHOPCAT.find(c=>c[3](t));
 const catById=(list,id)=>list.find(c=>c[0]===id)||list[list.length-1];
 async function loadShops(){if(st.shopsLoaded||!st.to)return;st.shopsLoaded=true;const dest=st.to;
