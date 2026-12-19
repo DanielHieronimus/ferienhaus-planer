@@ -205,6 +205,7 @@ input[type=date]{min-height:50px}
 
     <section id="p-group" hidden>
       <div id="syncNote"></div>
+      <div id="pushBox"></div>
       <h2 style="margin-top:4px">Mitreisende</h2>
       <ul class="list" id="people"></ul>
       <form id="addP" class="field" style="margin-top:12px" autocomplete="off">
@@ -356,7 +357,7 @@ $('f').onsubmit=async e=>{e.preventDefault();
     if(!st.to){if(!$('to').value.trim())throw new Error('Bitte gib dein Ziel ein.');st.to=await geocode($('to').value.trim())}
     st.route=await route(st.from,st.to);
     st.shopsLoaded=st.tripsLoaded=false;st.shops=[];st.trips=[];st.shopCat=st.tripCat='alle';layers.shop.clearLayers();layers.trip.clearLayers();
-    drawRoute();$('result').hidden=false;tab('route');status('');
+    drawRoute();$('result').hidden=false;tab(st.wantTab||'route');st.wantTab=null;status('');
     saveCurrent();
     // schon im Hintergrund vorladen, damit die anderen Reiter sofort bereit sind
     loadGallery();loadShops();loadTrips();
@@ -597,7 +598,7 @@ function renderGroup(){const t=curTrip();if(!t)return;const me=meMember(t);
   if(document.activeElement!==$('me'))$('me').value=me?.name&&me.name!=='Ich'?me.name:myName();
   $('shareNote').textContent=t.cloud?'Wer den Link öffnet, wird Teil der Reise und plant live mit: Ziel, Datum, Mitreisende und Aufgaben sind bei allen immer gleich. Jeder trägt seinen eigenen Startort ein.':'Sobald die Verbindung steht, wird der Link zu einer Live-Einladung.';
   const w=$('twho'),keep=w.value;w.innerHTML='<option value="">Für alle</option>'+t.members.map(m=>`<option value="${esc(m.id)}">${m===me?'Ich':esc(m.name)}</option>`).join('');w.value=t.members.some(m=>m.id===keep)?keep:'';
-  renderShareAlt();renderTasks()}
+  renderShareAlt();renderTasks();renderPush()}
 const TF=[{id:'alle',n:'Alle'},{id:'meine',n:'Meine'},{id:'offen',n:'Offen'},{id:'erledigt',n:'Erledigt'}];
 let taskF='alle';
 function renderTasks(){const t=curTrip();if(!t)return;const me=meMember(t);
@@ -629,6 +630,25 @@ $('tasks').onclick=e=>{const t=curTrip();if(!t)return;
   const d=e.target.closest('[data-td]');
   if(d){if(!d.dataset.sure){d.dataset.sure=1;d.textContent='Löschen?';setTimeout(()=>{if(d.isConnected){delete d.dataset.sure;d.textContent='✕'}},3000);return}
     const id=d.dataset.td;t.tasks=t.tasks.filter(x=>x.id!==id);cloud(t,async()=>ok(await sb.from('tasks').delete().eq('id',id)));renderGroup()}};
+
+// --- Push-Benachrichtigungen ---
+const VAPID='BJb-6SKdH-I4jlb-CluQwzot12IfN4RTPQcEjJA3vnSKIKjjkP7hu9IfzbRg_VdAU-X-99cKSLF8xvYiyqz_Tck';
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const b64u=s=>Uint8Array.from(atob((s+'==='.slice((s.length+3)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function pushState(){if(!C.on)return'off';if(!('serviceWorker' in navigator)||!('PushManager' in window)||!window.Notification)return isIOS&&!standalone?'ios':'no';
+  if(Notification.permission==='denied')return'denied';const reg=await navigator.serviceWorker.getRegistration();const s=await reg?.pushManager.getSubscription();return s&&Notification.permission==='granted'?'on':'ask'}
+async function renderPush(){const st2=await pushState();
+  $('pushBox').innerHTML={on:'<p class="note"><span class="dot"></span>Benachrichtigungen sind an: Du erfährst es, wenn dir jemand eine Aufgabe gibt oder etwas erledigt wurde.</p>',
+    ask:'<div class="msg"><b>Benachrichtigungen</b><br>Lass dich informieren, wenn dir jemand eine Aufgabe gibt oder eine Aufgabe erledigt wurde.<div class="row" style="margin-bottom:0"><button type="button" id="pushOn">Benachrichtigungen einschalten</button></div></div>',
+    ios:'<div class="msg"><b>Benachrichtigungen auf dem iPhone</b><br>Tippe in Safari auf <b>Teilen</b> → <b>„Zum Home-Bildschirm“</b> und öffne den Ferienhaus-Planer dann über das neue Symbol. Dort kannst du Benachrichtigungen einschalten.</div>',
+    denied:'<p class="note">Benachrichtigungen sind in den Einstellungen deines Geräts für diese App blockiert.</p>'}[st2]||'';
+  const b=$('pushOn');if(b)b.onclick=enablePush}
+async function savePush(s){const j=s.toJSON();ok(await sb.from('push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,user_id:C.uid}))}
+async function enablePush(){try{const p=await Notification.requestPermission();if(p==='granted'){const reg=await navigator.serviceWorker.ready;
+    const s=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID)});await savePush(s);toast('Benachrichtigungen sind an.')}}
+  catch(e){console.warn(e);toast('Benachrichtigungen konnten nicht eingeschaltet werden.')}renderPush()}
+async function refreshPush(){try{if(window.Notification?.permission!=='granted')return;const reg=await navigator.serviceWorker.getRegistration();const s=await reg?.pushManager.getSubscription();if(s)await savePush(s)}catch(e){console.warn(e)}}
 
 // --- Einladen ---
 const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -670,12 +690,15 @@ function checkInvite(){const m=/^#reise=([\w-]+)$/.exec(location.hash);if(!m)ret
   $('inYes').onclick=()=>{if(known)Object.assign(known,{title:t.title,d1:t.d1,d2:t.d2,to:t.to});else R.list.push(t);saveTrips();clearHash();openTrip(t.id);push(known||t)};
   $('inNo').onclick=()=>{clearHash();showView(R.list.length?'list':'trip')};
   showView('list');return true}
-function route0(){const j=/^#join=([0-9a-f]{6,64})$/.exec(location.hash);if(j){checkJoin(j[1]);return true}return checkInvite()}
+function route0(){const tm=/^#trip=([0-9a-f-]{36})$/.exec(location.hash);
+  if(tm){history.replaceState(null,'',location.pathname+location.search);const go=()=>{if(!R.list.some(t=>t.id===tm[1]))return false;st.wantTab='group';openTrip(tm[1]);return true};
+    if(!go()){showView('list');cloudReady.then(()=>queue(syncAll)).then(()=>{if(!go())showView('list')}).catch(()=>{})}return true}
+  const j=/^#join=([0-9a-f]{6,64})$/.exec(location.hash);if(j){checkJoin(j[1]);return true}return checkInvite()}
 // Start: zuerst sofort die Daten vom Gerät zeigen, dann mit der Cloud abgleichen
 const cloudReady=cloudInit();
 if(!route0()){const c=store.get('cur',null);if(c&&R.list.some(t=>t.id===c))openTrip(c);else if(R.list.length)showView('list');else newTrip()}
 window.addEventListener('hashchange',route0);
-cloudReady.then(async on=>{if(!on)return;realtime();
+cloudReady.then(async on=>{if(!on)return;realtime();refreshPush();
   const b=JSON.stringify(curTrip()?.to||null);
   try{await queue(async()=>{await syncAll();for(const t of R.list.filter(x=>!x.cloud&&(x.to||x.title)))await migrate(t);if(R.list.some(x=>!x.cloud))return;await syncAll()})}catch(e){console.warn(e)}
   afterSync(b)});

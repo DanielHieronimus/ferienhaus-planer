@@ -112,6 +112,8 @@ begin
   return tid;
 end $$;
 
+grant select, insert, update, delete on public.trips, public.members, public.tasks to authenticated;
+grant all on public.trips, public.members, public.tasks to service_role;
 grant execute on function public.create_trip, public.peek_trip, public.join_trip, public.is_member to authenticated;
 
 -- Live-Aktualisierung einschalten
