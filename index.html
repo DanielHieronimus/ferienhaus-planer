@@ -20,7 +20,11 @@
 :root{color-scheme:light;--bg:#fff;--ink:#000;--mut:#6e6e73;--line:#ebebeb;--card:#f4f4f4;--card2:#e9e9e9;--pos:#00b36b}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.01em;overflow-x:clip;-webkit-font-smoothing:antialiased}
-header{padding:calc(14px + env(safe-area-inset-top)) 20px 10px;border-bottom:1px solid var(--line)}
+header{padding:calc(12px + env(safe-area-inset-top)) 20px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px}
+header>div{flex:1}
+.logo{width:60px;height:60px;flex:none;border-radius:50%}
+@media(max-width:560px){header{gap:10px;padding-left:14px;padding-right:14px}header p{display:none}header h1{font-size:22px}.logo{width:44px;height:44px}.tabs button{font-size:14px;padding:0 4px}}
+#toList{flex:none}
 header h1{margin:0;font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:800;letter-spacing:-.035em}
 header p{margin:4px 0 0;color:var(--mut);font-size:15px}
 .wrap{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);height:calc(100vh - 92px);height:calc(100dvh - 92px - env(safe-area-inset-top))}
@@ -87,6 +91,25 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:22px 0 8px}
 .gal a{flex:none;width:168px;scroll-snap-align:start;color:var(--ink);text-decoration:none;font-size:14px;font-weight:500;line-height:1.3}
 .gal img{width:168px;height:120px;object-fit:cover;border-radius:16px;display:block;margin-bottom:6px;background:var(--card)}
 .thumb{flex:none;width:72px;height:72px;object-fit:cover;border-radius:14px;background:var(--card)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.two label{display:block;margin-bottom:8px}
+input[type=date]{min-height:50px}
+.link{background:none;color:var(--ink);padding:0;min-height:36px;font-weight:600}
+.link:hover{background:none;text-decoration:underline}
+.card{display:flex;gap:14px;align-items:center;padding:16px;border-radius:18px;background:var(--card);margin-bottom:10px;cursor:pointer}
+.card:hover{background:var(--card2)}
+.card .tx{flex:1;line-height:1.35}
+.card small{display:block;color:var(--mut);font-size:13px}
+.av{display:flex}
+.av span{width:30px;height:30px;border-radius:50%;background:#000;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;border:2px solid #fff;margin-left:-8px}
+.av span:first-child{margin-left:0}
+.empty{text-align:center;padding:24px 8px;color:var(--mut)}
+.empty img{width:140px;height:140px;opacity:.9;display:block;margin:0 auto 10px}
+.invite{display:flex;gap:14px;align-items:flex-start;padding:16px;border:1.5px solid #000;border-radius:18px;margin-bottom:16px}
+.invite img{width:56px;height:56px;flex:none}
+.invite b{display:block;font-size:17px;line-height:1.3}
+.del{background:none;color:var(--mut);min-height:40px;padding:0 10px}
+.del:hover{background:var(--card2);color:#000}
 .foot{margin-top:24px;font-size:12px;color:var(--mut)}
 .leaflet-container{font-family:inherit}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -94,12 +117,30 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:22px 0 8px}
 </head>
 <body>
 <header>
-  <h1>Ferienhaus-Planer</h1>
-  <p>Route, Einkaufen und Ausflüge rund um deine Unterkunft</p>
+  <img class="logo" src="icon-192.png" alt="Ferienhaus-Planer Logo">
+  <div>
+    <h1>Ferienhaus-Planer</h1>
+    <p>Route, Einkaufen und Ausflüge rund um deine Unterkunft</p>
+  </div>
+  <button type="button" class="ghost sm" id="toList">Meine Reisen</button>
 </header>
 <div class="wrap">
 <aside>
+  <div id="inviteBox"></div>
+  <section id="v-list" hidden>
+    <h2 style="margin-top:4px">Meine Reisen</h2>
+    <div id="tripList"></div>
+    <button type="button" id="newTrip" style="width:100%">Neue Reise anlegen</button>
+  </section>
+  <section id="v-trip">
+  <button type="button" class="link" id="back">← Alle Reisen</button>
   <form id="f" autocomplete="off">
+    <label for="title">Name der Reise</label>
+    <input id="title" placeholder="z. B. Sommer an der Ostsee">
+    <div class="two">
+      <div><label for="d1">Anreise</label><input type="date" id="d1"></div>
+      <div><label for="d2">Abreise</label><input type="date" id="d2"></div>
+    </div>
     <label for="from">Startort</label>
     <div class="field">
       <input id="from" placeholder="z. B. Köln, Domkloster 4">
@@ -120,13 +161,14 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:22px 0 8px}
       <button type="button" role="tab" data-t="route" aria-selected="true">Route</button>
       <button type="button" role="tab" data-t="shop" aria-selected="false">Einkaufen</button>
       <button type="button" role="tab" data-t="trip" aria-selected="false">Ausflüge</button>
+      <button type="button" role="tab" data-t="group" aria-selected="false">Gruppe</button>
     </div>
 
     <section id="p-route">
       <div class="stats" id="rstats"></div>
       <div class="row">
         <button type="button" id="startLive">Navigation starten</button>
-        <button type="button" class="ghost" id="saveTrip">Speichern</button>
+        <button type="button" class="ghost" id="toGroup">Mitreisende einladen</button>
       </div>
       <div class="row" id="extNav"></div>
       <div id="galBox" hidden><h2>Rund um dein Ziel</h2><div class="gal" id="gal"></div></div>
@@ -148,12 +190,27 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:22px 0 8px}
       <div id="tripState"></div>
       <ul class="list" id="trips"></ul>
     </section>
-  </div>
 
-  <div class="saved" id="savedBox" hidden>
-    <h2>Gespeicherte Reisen</h2>
-    <ul class="list" id="saved"></ul>
+    <section id="p-group" hidden>
+      <p class="note">Trag ein, wer mitfährt, und schick allen den Einladungslink. Wer ihn öffnet, hat die Reise mit Route, Einkaufen und Ausflügen in seinem Ferienhaus-Planer.</p>
+      <ul class="list" id="people"></ul>
+      <form id="addP" class="field" style="margin-top:12px" autocomplete="off">
+        <input id="pname" placeholder="Name, z. B. Anna" aria-label="Name der mitreisenden Person">
+        <button type="submit" class="sm">Hinzufügen</button>
+      </form>
+      <h2>Einladen</h2>
+      <label for="me">Dein Name (steht in der Einladung)</label>
+      <input id="me" placeholder="z. B. Daniel">
+      <div class="row">
+        <button type="button" id="share">Einladung teilen</button>
+        <button type="button" class="ghost" id="copy">Link kopieren</button>
+      </div>
+      <div class="row" id="shareAlt"></div>
+      <p class="note">Änderst du später etwas, zum Beispiel das Datum, teil den Link einfach noch einmal. Die Reise wird dann bei allen aktualisiert, die ihn öffnen.</p>
+    </section>
   </div>
+  </section>
+
   <p class="foot">Kartendaten © OpenStreetMap-Mitwirkende · Suche: Photon · Routen: OSRM · Orte: Overpass API und Wikidata · Bilder: Wikimedia Commons und Wikipedia</p>
 </aside>
 <div id="map"></div>
@@ -275,14 +332,15 @@ $('f').onsubmit=async e=>{e.preventDefault();
     st.route=await route(st.from,st.to);
     st.shopsLoaded=st.tripsLoaded=false;st.shops=[];st.trips=[];st.shopCat=st.tripCat='alle';layers.shop.clearLayers();layers.trip.clearLayers();
     drawRoute();$('result').hidden=false;tab('route');status('');
-    store.set('last',{from:st.from,to:st.to});
+    saveCurrent();
     // schon im Hintergrund vorladen, damit die anderen Reiter sofort bereit sind
     loadGallery();loadShops();loadTrips();
   }catch(err){status(esc(err.message||'Fehler bei der Routenberechnung.'),1)}finally{$('go').disabled=false}};
 
 // ---------- Reiter ----------
 function tab(t){document.querySelectorAll('.tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
-  ['route','shop','trip'].forEach(k=>{$('p-'+k).hidden=k!==t;map[k===t?'addLayer':'removeLayer'](layers[k])});
+  ['route','shop','trip','group'].forEach(k=>{$('p-'+k).hidden=k!==t;if(layers[k])map[k===t?'addLayer':'removeLayer'](layers[k])});
+  if(t==='group')renderPeople();
   if(t==='route'&&st.route)map.fitBounds(L.geoJSON(st.route.geometry).getBounds(),{padding:[30,30]});
   if(t==='shop'){loadShops();if(st.to)map.setView([st.to.lat,st.to.lon],13)}
   if(t==='trip'){loadTrips();fitTrips()}}
@@ -411,15 +469,66 @@ async function loadGallery(){const box=$('galBox');box.hidden=true;const dest=st
     const pg=Object.values(d.query?.pages||{}).filter(p=>p.thumbnail&&!/\.svg/i.test(p.thumbnail.source)).sort((a,b)=>a.index-b.index).slice(0,12);
     $('gal').innerHTML=pg.map(p=>`<a href="https://de.wikipedia.org/?curid=${+p.pageid}" target="_blank" rel="noopener"><img src="${esc(p.thumbnail.source)}" alt="" loading="lazy">${esc(p.title)}</a>`).join('');box.hidden=!pg.length}catch{}}
 
-// ---------- Gespeicherte Reisen ----------
-function renderSaved(){const s=store.get('trips',[]);$('savedBox').hidden=!s.length;
-  $('saved').innerHTML=s.map((t,i)=>`<li class="item"><span class="tx"><b>${esc(t.to.name)}</b><small>ab ${esc(t.from.name)}</small></span><button type="button" class="ghost sm" data-load="${i}">Öffnen</button><button type="button" class="ghost sm" data-del="${i}" aria-label="Löschen">✕</button></li>`).join('')}
-$('saved').onclick=e=>{const s=store.get('trips',[]);const l=e.target.closest('[data-load]'),d=e.target.closest('[data-del]');
-  if(l){const t=s[+l.dataset.load];st.from=t.from;st.to=t.to;$('from').value=t.from.name;$('to').value=t.to.name;$('f').requestSubmit()}
-  if(d){s.splice(+d.dataset.del,1);store.set('trips',s);renderSaved()}};
-$('saveTrip').onclick=()=>{const s=store.get('trips',[]).filter(t=>!(t.to.name===st.to.name&&t.from.name===st.from.name));s.unshift({from:st.from,to:st.to});store.set('trips',s.slice(0,20));renderSaved();$('saveTrip').textContent='Gespeichert ✓';setTimeout(()=>$('saveTrip').textContent='Speichern',1500)};
-renderSaved();
-const last=store.get('last',null);if(last){st.from=last.from;st.to=last.to;$('from').value=last.from.name;$('to').value=last.to.name}
+// ---------- Reisen anlegen, verwalten und teilen ----------
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const R={list:store.get('reisen',null),cur:null};
+if(!R.list){R.list=store.get('trips',[]).filter(t=>t?.to&&t?.from).map(t=>({id:uid(),title:'',d1:'',d2:'',from:t.from,to:t.to,people:[],updated:Date.now()}));store.set('reisen',R.list)}
+const saveTrips=()=>store.set('reisen',R.list);
+const curTrip=()=>R.list.find(t=>t.id===R.cur);
+const place=o=>(o?.name||'').split(',')[0].trim();
+const ttl=t=>t.title||(t.to?'Urlaub in '+place(t.to):'Neue Reise');
+const dfmt=d=>{if(!d)return'';const[y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})};
+const dates=t=>t.d1&&t.d2?`${dfmt(t.d1)} – ${dfmt(t.d2)}`:t.d1?'ab '+dfmt(t.d1):'';
+const initials=n=>n.split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase();
+function showView(v){$('v-list').hidden=v!=='list';$('v-trip').hidden=v!=='trip';if(v==='list')renderTripList();window.scrollTo?.(0,0);$('v-list').parentElement.scrollTop=0}
+function renderTripList(){const L=[...R.list].sort((a,b)=>(a.d1||'9')<(b.d1||'9')?-1:(a.d1||'9')>(b.d1||'9')?1:b.updated-a.updated);
+  $('tripList').innerHTML=L.length?L.map(t=>`<div class="card" data-open="${esc(t.id)}"><div class="tx"><b>${esc(ttl(t))}</b><small>${esc(dates(t)||'Noch kein Datum')}</small><small>${t.to?esc(place(t.to)):'Noch kein Ziel'}</small></div>${t.people?.length?`<div class="av">${t.people.slice(0,4).map(n=>`<span title="${esc(n)}">${esc(initials(n))}</span>`).join('')}</div>`:''}<button type="button" class="del" data-del="${esc(t.id)}" aria-label="Reise löschen">✕</button></div>`).join('')
+    :'<div class="empty"><img src="icon-512.png" alt=""><b style="color:#000">Noch keine Reise angelegt</b><br>Leg deine erste Reise an, plane die Route und lade deine Mitreisenden ein.</div>'}
+$('tripList').onclick=e=>{const d=e.target.closest('[data-del]');
+  if(d){e.stopPropagation();if(d.dataset.sure){R.list=R.list.filter(t=>t.id!==d.dataset.del);if(R.cur===d.dataset.del)R.cur=null;saveTrips();renderTripList()}else{d.dataset.sure=1;d.textContent='Löschen?';setTimeout(()=>{if(d.isConnected){delete d.dataset.sure;d.textContent='✕'}},3000)}return}
+  const c=e.target.closest('[data-open]');if(c)openTrip(c.dataset.open)};
+function fillForm(t){$('title').value=t?.title||'';$('d1').value=t?.d1||'';$('d2').value=t?.d2||'';$('from').value=t?.from?.name||'';$('to').value=t?.to?.name||'';st.from=t?.from||null;st.to=t?.to||null}
+function resetResult(){$('result').hidden=true;layers.route.clearLayers();layers.shop.clearLayers();layers.trip.clearLayers();status('')}
+function newTrip(){R.cur=null;store.set('cur',null);fillForm(null);resetResult();showView('trip');setTimeout(()=>$('title').focus(),50)}
+function openTrip(id){const t=R.list.find(x=>x.id===id);if(!t)return;R.cur=id;store.set('cur',id);fillForm(t);resetResult();showView('trip');if(t.from&&t.to)$('f').requestSubmit()}
+function saveCurrent(){let t=curTrip();if(!t){t={id:uid(),people:[],created:Date.now()};R.list.push(t);R.cur=t.id;store.set('cur',t.id)}
+  Object.assign(t,{title:$('title').value.trim(),d1:$('d1').value,d2:$('d2').value,from:st.from,to:st.to,updated:Date.now()});saveTrips()}
+['title','d1','d2'].forEach(id=>$(id).addEventListener('change',()=>{const t=curTrip();if(t){t.title=$('title').value.trim();t.d1=$('d1').value;t.d2=$('d2').value;t.updated=Date.now();saveTrips()}}));
+$('newTrip').onclick=newTrip;$('back').onclick=()=>showView('list');$('toList').onclick=()=>showView('list');
+$('toGroup').onclick=()=>tab('group');
+// Mitreisende
+function renderPeople(){const t=curTrip();const P=t?.people||[];
+  $('people').innerHTML=P.length?P.map((n,i)=>`<li class="item"><span class="ic" style="background:#000;color:#fff">${esc(initials(n))}</span><span class="tx" style="align-self:center"><b>${esc(n)}</b></span><button type="button" class="del" data-pi="${i}" aria-label="${esc(n)} entfernen">✕</button></li>`).join(''):'<li class="msg">Noch niemand eingetragen.</li>';
+  $('me').value=store.get('me','');renderShareAlt()}
+$('people').onclick=e=>{const b=e.target.closest('[data-pi]');const t=curTrip();if(b&&t){t.people.splice(+b.dataset.pi,1);t.updated=Date.now();saveTrips();renderPeople()}};
+$('addP').onsubmit=e=>{e.preventDefault();const n=$('pname').value.trim();const t=curTrip();if(!n||!t)return;if(!t.people.includes(n))t.people.push(n);t.updated=Date.now();saveTrips();$('pname').value='';renderPeople()};
+$('me').addEventListener('input',()=>{store.set('me',$('me').value.trim());renderShareAlt()});
+// Einladungslink: die Reise steckt im Link selbst (nach dem #), es braucht keinen Server und kein Konto
+const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
+const pt=o=>o&&{lat:+o.lat.toFixed(5),lon:+o.lon.toFixed(5),name:o.name};
+function inviteData(){const t=curTrip();if(!t)return null;const me=$('me').value.trim();
+  const url=location.href.split('#')[0]+'#reise='+b64e({v:1,id:t.id,title:t.title,d1:t.d1,d2:t.d2,from:pt(t.from),to:pt(t.to),people:t.people,by:me,u:t.updated});
+  const text=`${me||'Jemand'} lädt dich zur Reise „${ttl(t)}“ ein${dates(t)?' ('+dates(t)+')':''}. Öffne den Link, dann hast du Route, Einkaufen und Ausflüge im Ferienhaus-Planer:`;
+  return{url,text,title:'Einladung: '+ttl(t)}}
+function renderShareAlt(){const d=inviteData();if(!d){$('shareAlt').innerHTML='';return}
+  $('shareAlt').innerHTML=`<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(d.text+' '+d.url)}">WhatsApp</a><a class="btn ghost sm" href="mailto:?subject=${encodeURIComponent(d.title)}&body=${encodeURIComponent(d.text+'\n\n'+d.url)}">E-Mail</a>`}
+$('share').onclick=async()=>{if(!curTrip()){status('Plane die Reise zuerst, dann kannst du einladen.',1);return}const d=inviteData();
+  if(navigator.share){try{await navigator.share({title:d.title,text:d.text,url:d.url});return}catch(e){if(e.name==='AbortError')return}}
+  $('copy').click()};
+$('copy').onclick=async()=>{const d=inviteData();if(!d)return;try{await navigator.clipboard.writeText(d.url);$('copy').textContent='Kopiert ✓'}catch{prompt?.call(window,'Link kopieren:',d.url)}setTimeout(()=>$('copy').textContent='Link kopieren',1800)};
+// Einladung beim Öffnen des Links annehmen
+function checkInvite(){const m=/^#reise=([\w-]+)$/.exec(location.hash);if(!m)return false;let d;try{d=b64d(m[1])}catch{return false}
+  const t={id:d.id,title:d.title||'',d1:d.d1||'',d2:d.d2||'',from:d.from,to:d.to,people:d.people||[]};
+  const known=R.list.find(x=>x.id===t.id);
+  $('inviteBox').innerHTML=`<div class="invite"><img src="icon-192.png" alt=""><div style="flex:1"><b>${esc(d.by||'Jemand')} lädt dich zur Reise „${esc(ttl(t))}“ ein</b><small class="note">${esc([dates(t),place(t.to)].filter(Boolean).join(' · '))}</small><div class="row"><button type="button" id="inYes">${known?'Reise aktualisieren':'Reise übernehmen'}</button><button type="button" class="ghost" id="inNo">Nicht jetzt</button></div></div></div>`;
+  const done=()=>{$('inviteBox').innerHTML='';history.replaceState(null,'',location.pathname+location.search)};
+  $('inYes').onclick=()=>{if(known)Object.assign(known,t,{updated:Date.now()});else R.list.push({...t,updated:Date.now()});saveTrips();done();openTrip(t.id)};
+  $('inNo').onclick=()=>{done();showView(R.list.length?'list':'trip')};
+  showView('list');return true}
+// Start: Einladung, sonst die zuletzt offene Reise, sonst die Übersicht
+if(!checkInvite()){const c=store.get('cur',null);if(c&&R.list.some(t=>t.id===c))openTrip(c);else if(R.list.length)showView('list');else newTrip()}
+window.addEventListener('hashchange',checkInvite);
 
 // ---------- Live-Navigation ----------
 const nav={watch:null,voice:true,follow:true,next:1,off:0,said:{},me:null,rerouting:false,lock:null};
