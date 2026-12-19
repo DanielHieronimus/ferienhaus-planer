@@ -1,5 +1,5 @@
 // Ferienhaus-Planer: verschickt vorgemerkte Push-Benachrichtigungen (Tabelle push_outbox).
-// Braucht das Secret VAPID_KEYS. "Verify JWT" muss für diese Funktion ausgeschaltet sein.
+// Braucht das Secret VAPID_KEYS. "Aufruf kommt aus der Datenbank (Trigger task_notify) mit dem Publishable Key.
 import * as webpush from "jsr:@negrel/webpush@0.5.0";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 

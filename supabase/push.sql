@@ -60,7 +60,8 @@ begin
     n := n + k;
   end if;
   if n > 0 then
-    perform net.http_post(url := 'https://prxcuypwzpjzkcdrvdlw.supabase.co/functions/v1/push', body := '{}'::jsonb);
+    perform net.http_post(url := 'https://prxcuypwzpjzkcdrvdlw.supabase.co/functions/v1/push', body := '{}'::jsonb,
+      headers := '{"Content-Type": "application/json", "apikey": "sb_publishable_dL4zaGLWXTCjiUjRKdiJLw_VPXvwBFz"}'::jsonb);
   end if;
   return new;
 end $$;
