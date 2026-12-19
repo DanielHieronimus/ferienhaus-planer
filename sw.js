@@ -1,5 +1,5 @@
 // Ferienhaus-Planer: App-Hülle offline verfügbar halten. Kartendaten und Suchen kommen immer frisch aus dem Netz.
-const CACHE='ferienhaus-v7';
+const CACHE='ferienhaus-v8';
 const SHELL=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png','logo.svg',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js','https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
