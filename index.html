@@ -111,6 +111,14 @@ input[type=date]{min-height:50px}
 .invite .row button{white-space:normal;min-width:130px}
 .del{background:none;color:var(--mut);min-height:40px;padding:0 10px}
 .del:hover{background:var(--card2);color:#000}
+.chk{flex:none;width:30px;height:30px;min-height:30px;padding:0;margin-top:2px;border-radius:50%;border:2px solid #000;background:#fff;color:transparent;font-size:15px}
+.chk:hover{background:var(--card)}
+.chk.on{background:var(--pos);border-color:var(--pos);color:#fff}
+.done{text-decoration:line-through;color:var(--mut)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pos);margin-right:8px;vertical-align:1px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:3000;max-width:calc(100% - 32px);background:#000;color:#fff;padding:12px 20px;border-radius:18px;font-size:14px;box-shadow:0 10px 30px #0004}
+.paste{margin-top:14px;font-size:15px}
+.paste summary{cursor:pointer;font-weight:600;padding:8px 0}
 .foot{margin-top:24px;font-size:12px;color:var(--mut)}
 .leaflet-container{font-family:inherit}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -132,6 +140,9 @@ input[type=date]{min-height:50px}
     <h2 style="margin-top:4px">Meine Reisen</h2>
     <div id="tripList"></div>
     <button type="button" id="newTrip" style="width:100%">Neue Reise anlegen</button>
+    <details class="paste"><summary>Einladungslink bekommen?</summary>
+      <div class="field" style="margin-top:8px"><input id="paste" placeholder="Link hier einfügen" aria-label="Einladungslink"><button type="button" id="pasteGo" class="sm">Öffnen</button></div>
+    </details>
   </section>
   <section id="v-trip">
   <button type="button" class="link" id="back">← Alle Reisen</button>
@@ -169,7 +180,7 @@ input[type=date]{min-height:50px}
       <div class="stats" id="rstats"></div>
       <div class="row">
         <button type="button" id="startLive">Navigation starten</button>
-        <button type="button" class="ghost" id="toGroup">Mitreisende einladen</button>
+        <button type="button" class="ghost" id="toGroup">Mitreisende &amp; Aufgaben</button>
       </div>
       <div class="row" id="extNav"></div>
       <div id="galBox" hidden><h2>Rund um dein Ziel</h2><div class="gal" id="gal"></div></div>
@@ -193,21 +204,32 @@ input[type=date]{min-height:50px}
     </section>
 
     <section id="p-group" hidden>
-      <p class="note">Trag ein, wer mitfährt, und schick allen den Einladungslink. Wer ihn öffnet, hat die Reise mit Route, Einkaufen und Ausflügen in seinem Ferienhaus-Planer.</p>
+      <div id="syncNote"></div>
+      <h2 style="margin-top:4px">Mitreisende</h2>
       <ul class="list" id="people"></ul>
       <form id="addP" class="field" style="margin-top:12px" autocomplete="off">
         <input id="pname" placeholder="Name, z. B. Anna" aria-label="Name der mitreisenden Person">
         <button type="submit" class="sm">Hinzufügen</button>
       </form>
-      <h2>Einladen</h2>
-      <label for="me">Dein Name (steht in der Einladung)</label>
+      <label for="me" style="display:block;margin-top:14px">Dein Name</label>
       <input id="me" placeholder="z. B. Daniel">
       <div class="row">
         <button type="button" id="share">Einladung teilen</button>
         <button type="button" class="ghost" id="copy">Link kopieren</button>
       </div>
       <div class="row" id="shareAlt"></div>
-      <p class="note">Änderst du später etwas, zum Beispiel das Datum, teil den Link einfach noch einmal. Die Reise wird dann bei allen aktualisiert, die ihn öffnen.</p>
+      <p class="note" id="shareNote"></p>
+      <h2>Aufgaben</h2>
+      <div class="chips" id="taskChips"></div>
+      <ul class="list" id="tasks"></ul>
+      <form id="addT" style="margin-top:14px" autocomplete="off">
+        <input id="tname" placeholder="Neue Aufgabe, z. B. Bettwäsche einpacken" aria-label="Neue Aufgabe">
+        <div class="two">
+          <select id="twho" aria-label="Wer erledigt die Aufgabe?"></select>
+          <input type="date" id="tdue" aria-label="Erledigen bis">
+        </div>
+        <button type="submit">Aufgabe hinzufügen</button>
+      </form>
     </section>
   </div>
   </section>
@@ -217,6 +239,7 @@ input[type=date]{min-height:50px}
 <div id="map"></div>
 </div>
 
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <div id="live" role="status" aria-live="polite">
   <div class="dist" id="lDist">–</div>
   <div class="big" id="lText">Warte auf GPS …</div>
@@ -229,6 +252,7 @@ input[type=date]{min-height:50px}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -341,7 +365,7 @@ $('f').onsubmit=async e=>{e.preventDefault();
 // ---------- Reiter ----------
 function tab(t){document.querySelectorAll('.tabs [role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
   ['route','shop','trip','group'].forEach(k=>{$('p-'+k).hidden=k!==t;if(layers[k])map[k===t?'addLayer':'removeLayer'](layers[k])});
-  if(t==='group')renderPeople();
+  if(t==='group')renderGroup();
   if(t==='route'&&st.route)map.fitBounds(L.geoJSON(st.route.geometry).getBounds(),{padding:[30,30]});
   if(t==='shop'){loadShops();if(st.to)map.setView([st.to.lat,st.to.lon],13)}
   if(t==='trip'){loadTrips();fitTrips()}}
@@ -474,47 +498,145 @@ async function loadGallery(){const box=$('galBox');box.hidden=true;const dest=st
     const pg=Object.values(d.query?.pages||{}).filter(p=>p.thumbnail&&!/\.svg/i.test(p.thumbnail.source)).sort((a,b)=>a.index-b.index).slice(0,12);
     $('gal').innerHTML=pg.map(p=>`<a href="https://de.wikipedia.org/?curid=${+p.pageid}" target="_blank" rel="noopener"><img src="${esc(p.thumbnail.source)}" alt="" loading="lazy">${esc(p.title)}</a>`).join('');box.hidden=!pg.length}catch{}}
 
-// ---------- Reisen anlegen, verwalten und teilen ----------
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+// ---------- Reisen anlegen, verwalten und gemeinsam planen ----------
+// Reisen liegen in Supabase (live für alle Mitreisenden) und zusätzlich als Kopie auf dem Gerät.
+// Ist die Cloud nicht erreichbar, funktioniert alles weiter lokal und wird später hochgeladen.
+const SB_URL='https://prxcuypwzpjzkcdrvdlw.supabase.co',SB_KEY='sb_publishable_dL4zaGLWXTCjiUjRKdiJLw_VPXvwBFz';
+const sb=window.supabase?.createClient?window.supabase.createClient(SB_URL,SB_KEY):null;
+const C={on:false,uid:null};
+const uid=()=>crypto.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:r&3|8).toString(16)});
+const myName=()=>store.get('me','')||'';
+const newLocal=()=>({id:uid(),cloud:false,title:'',d1:'',d2:'',to:null,from:null,members:[{id:uid(),user_id:'me',name:myName()||'Ich',start:null}],tasks:[],updated:Date.now()});
 const R={list:store.get('reisen',null),cur:null};
-if(!R.list){R.list=store.get('trips',[]).filter(t=>t?.to&&t?.from).map(t=>({id:uid(),title:'',d1:'',d2:'',from:t.from,to:t.to,people:[],updated:Date.now()}));store.set('reisen',R.list)}
-const saveTrips=()=>store.set('reisen',R.list);
+if(!R.list)R.list=store.get('trips',[]).filter(t=>t?.to&&t?.from).map(t=>({...newLocal(),from:t.from,to:t.to}));
+// ältere Reisen (nur Namensliste) ins neue Format bringen
+R.list.forEach(t=>{if(!t.members){t.members=[{id:uid(),user_id:'me',name:myName()||'Ich',start:t.from||null},...(t.people||[]).map(n=>({id:uid(),user_id:null,name:n}))];t.tasks=[];delete t.people}});
+const saveTrips=()=>store.set('reisen',R.list);saveTrips();
 const curTrip=()=>R.list.find(t=>t.id===R.cur);
+const myId=t=>t.cloud?C.uid:'me';
+const meMember=t=>t?.members.find(m=>m.user_id===myId(t));
 const place=o=>(o?.name||'').split(',')[0].trim();
 const ttl=t=>t.title||(t.to?'Urlaub in '+place(t.to):'Neue Reise');
-const dfmt=d=>{if(!d)return'';const[y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:'numeric'})};
+const dfmt=(d,y=1)=>{if(!d)return'';const[a,m,dd]=d.split('-').map(Number);return new Date(a,m-1,dd).toLocaleDateString('de-DE',y?{day:'numeric',month:'short',year:'numeric'}:{day:'numeric',month:'short'})};
 const dates=t=>t.d1&&t.d2?`${dfmt(t.d1)} – ${dfmt(t.d2)}`:t.d1?'ab '+dfmt(t.d1):'';
-const initials=n=>n.split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase();
+const initials=n=>String(n||'?').split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase();
+const toast=t=>{const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,4000)};
+
+// --- Cloud ---
+let q=Promise.resolve();
+const queue=f=>(q=q.catch(()=>{}).then(f));
+const ok=r=>{if(r?.error)throw r.error;return r?.data};
+const cloudErr=e=>{console.warn('Cloud',e);toast(navigator.onLine===false?'Keine Internetverbindung. Deine Änderung ist nur auf diesem Gerät gespeichert.':'Speichern für alle hat nicht geklappt. Bitte versuch es gleich noch einmal.')};
+async function cloudInit(){if(!sb)return false;
+  try{let{data:{session}}=await sb.auth.getSession();
+    if(!session)session=ok(await sb.auth.signInAnonymously()).session;
+    C.uid=session.user.id;ok(await sb.from('trips').select('id').limit(1));C.on=true;return true}
+  catch(e){console.warn('Gemeinsames Planen nicht verfügbar:',e?.message||e);return false}}
+const byTime=(a,b)=>(a.created_at||'')<(b.created_at||'')?-1:1;
+async function syncAll(){if(!C.on)return;
+  const data=ok(await sb.from('trips').select('*,members!members_trip_id_fkey(*),tasks!tasks_trip_id_fkey(*)'));
+  const next=data.map(r=>{const old=R.list.find(x=>x.id===r.id),me=r.members.find(m=>m.user_id===C.uid);
+    return{id:r.id,cloud:true,title:r.title||'',d1:r.d1||'',d2:r.d2||'',to:r.dest,from:me?.start||old?.from||null,members:r.members.sort(byTime),tasks:r.tasks.sort(byTime),join_code:r.join_code,created_by:r.created_by,updated:Date.parse(r.updated_at)||Date.now()}}).map(t=>(t._sig=sig(t),t));
+  R.list=[...next,...R.list.filter(x=>!x.cloud)];saveTrips()}
+async function migrate(t){const me=meMember(t),others=t.members.filter(m=>m!==me);
+  const id=ok(await sb.rpc('create_trip',{p_title:t.title||'',p_d1:t.d1||null,p_d2:t.d2||null,p_dest:t.to||null,p_name:me?.name||myName()||'Ich',p_start:t.from||null,p_people:others.map(m=>m.name)}));
+  if(t.tasks.length){const ms=ok(await sb.from('members').select('id,name,user_id').eq('trip_id',id));
+    const map=a=>{const m=t.members.find(x=>x.id===a);if(!m)return null;return(m===me?ms.find(x=>x.user_id===C.uid):ms.find(x=>x.name===m.name&&!x.user_id))?.id||null};
+    ok(await sb.from('tasks').insert(t.tasks.map(k=>({trip_id:id,title:k.title,assignee:map(k.assignee),due:k.due||null,done:!!k.done,done_by:k.done_by||null,done_at:k.done_at||null}))))}
+  if(R.cur===t.id){R.cur=id;store.set('cur',id)}
+  Object.assign(t,{id,cloud:true});saveTrips();return id}
+const sig=t=>JSON.stringify([t.title,t.d1,t.d2,t.to,t.from]);
+const push=t=>C.on&&queue(async()=>{if(!t.cloud){await migrate(t);t._sig=sig(t);saveTrips();return}
+  if(t._sig===sig(t))return;
+  ok(await sb.from('trips').update({title:t.title,d1:t.d1||null,d2:t.d2||null,dest:t.to,updated_at:new Date().toISOString()}).eq('id',t.id));
+  const me=meMember(t);if(me)ok(await sb.from('members').update({start:t.from}).eq('id',me.id));t._sig=sig(t);saveTrips()}).catch(cloudErr);
+const cloud=(t,f)=>{saveTrips();if(t.cloud&&C.on)queue(f).catch(cloudErr)};
+// Live: jede Änderung in der Datenbank lädt die Reisen kurz darauf neu
+let rtT=null;
+const bump=()=>{clearTimeout(rtT);rtT=setTimeout(()=>queue(refresh).catch(e=>console.warn(e)),400)};
+async function refresh(){const b=JSON.stringify(curTrip()?.to||null);await syncAll();afterSync(b)}
+function realtime(){const ch=sb.channel('reisen');['trips','members','tasks'].forEach(tb=>ch.on('postgres_changes',{event:'*',schema:'public',table:tb},bump));ch.subscribe()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&C.on)bump()});
+function afterSync(bDest){if(!$('v-list').hidden)renderTripList();
+  const t=curTrip();if(R.cur&&!t){R.cur=null;store.set('cur',null);if(!$('v-trip').hidden){toast('Diese Reise gibt es nicht mehr.');showView('list')}return}
+  if(!t||$('v-trip').hidden)return;
+  [['title',t.title],['d1',t.d1],['d2',t.d2]].forEach(([k,v])=>{if(document.activeElement!==$(k))$(k).value=v});
+  if(!$('p-group').hidden)renderGroup();
+  if(JSON.stringify(t.to||null)!==bDest&&t.to&&st.from){st.to=t.to;$('to').value=t.to.name||'';$('f').requestSubmit()}}
+
+// --- Ansichten ---
 function showView(v){$('v-list').hidden=v!=='list';$('v-trip').hidden=v!=='trip';if(v==='list')renderTripList();window.scrollTo?.(0,0);$('v-list').parentElement.scrollTop=0}
 function renderTripList(){const L=[...R.list].sort((a,b)=>(a.d1||'9')<(b.d1||'9')?-1:(a.d1||'9')>(b.d1||'9')?1:b.updated-a.updated);
-  $('tripList').innerHTML=L.length?L.map(t=>`<div class="card" data-open="${esc(t.id)}"><div class="tx"><b>${esc(ttl(t))}</b><small>${esc(dates(t)||'Noch kein Datum')}</small><small>${t.to?esc(place(t.to)):'Noch kein Ziel'}</small></div>${t.people?.length?`<div class="av">${t.people.slice(0,4).map(n=>`<span title="${esc(n)}">${esc(initials(n))}</span>`).join('')}</div>`:''}<button type="button" class="del" data-del="${esc(t.id)}" aria-label="Reise löschen">✕</button></div>`).join('')
+  $('tripList').innerHTML=L.length?L.map(t=>{const o=t.members.filter(m=>m!==meMember(t)),open=t.tasks.filter(k=>!k.done&&k.assignee===meMember(t)?.id).length;
+    return`<div class="card" data-open="${esc(t.id)}"><div class="tx"><b>${esc(ttl(t))}</b><small>${esc(dates(t)||'Noch kein Datum')}</small><small>${t.to?esc(place(t.to)):'Noch kein Ziel'}${open?` · ${open} Aufgabe${open>1?'n':''} für dich`:''}</small></div>${o.length?`<div class="av">${o.slice(0,4).map(m=>`<span title="${esc(m.name)}">${esc(initials(m.name))}</span>`).join('')}</div>`:''}<button type="button" class="del" data-del="${esc(t.id)}" aria-label="Reise löschen">✕</button></div>`}).join('')
     :'<div class="empty"><img src="icon-512.png" alt=""><b style="color:#000">Noch keine Reise angelegt</b><br>Leg deine erste Reise an, plane die Route und lade deine Mitreisenden ein.</div>'}
+function removeTrip(id){const t=R.list.find(x=>x.id===id);if(!t)return;R.list=R.list.filter(x=>x!==t);if(R.cur===id){R.cur=null;store.set('cur',null)}
+  const me=meMember(t);cloud(t,async()=>{if(t.created_by===C.uid)ok(await sb.from('trips').delete().eq('id',id));else if(me)ok(await sb.from('members').delete().eq('id',me.id))});renderTripList()}
 $('tripList').onclick=e=>{const d=e.target.closest('[data-del]');
-  if(d){e.stopPropagation();if(d.dataset.sure){R.list=R.list.filter(t=>t.id!==d.dataset.del);if(R.cur===d.dataset.del)R.cur=null;saveTrips();renderTripList()}else{d.dataset.sure=1;d.textContent='Löschen?';setTimeout(()=>{if(d.isConnected){delete d.dataset.sure;d.textContent='✕'}},3000)}return}
+  if(d){e.stopPropagation();const t=R.list.find(x=>x.id===d.dataset.del);
+    if(d.dataset.sure)removeTrip(d.dataset.del);else{d.dataset.sure=1;d.textContent=t?.cloud&&t.created_by!==C.uid?'Verlassen?':'Löschen?';setTimeout(()=>{if(d.isConnected){delete d.dataset.sure;d.textContent='✕'}},3000)}return}
   const c=e.target.closest('[data-open]');if(c)openTrip(c.dataset.open)};
+$('pasteGo').onclick=()=>{const m=/#(join|reise)=[\w-]+/.exec($('paste').value);if(!m){toast('Das sieht nicht nach einem Einladungslink aus.');return}$('paste').value='';location.hash=m[0]};
 function fillForm(t){$('title').value=t?.title||'';$('d1').value=t?.d1||'';$('d2').value=t?.d2||'';$('from').value=t?.from?.name||'';$('to').value=t?.to?.name||'';st.from=t?.from||null;st.to=t?.to||null}
 function resetResult(){$('result').hidden=true;layers.route.clearLayers();layers.shop.clearLayers();layers.trip.clearLayers();status('')}
 function newTrip(){R.cur=null;store.set('cur',null);fillForm(null);resetResult();showView('trip');setTimeout(()=>$('title').focus(),50)}
-function openTrip(id){const t=R.list.find(x=>x.id===id);if(!t)return;R.cur=id;store.set('cur',id);fillForm(t);resetResult();showView('trip');if(t.from&&t.to)$('f').requestSubmit()}
-function saveCurrent(){let t=curTrip();if(!t){t={id:uid(),people:[],created:Date.now()};R.list.push(t);R.cur=t.id;store.set('cur',t.id)}
-  Object.assign(t,{title:$('title').value.trim(),d1:$('d1').value,d2:$('d2').value,from:st.from,to:st.to,updated:Date.now()});saveTrips()}
-['title','d1','d2'].forEach(id=>$(id).addEventListener('change',()=>{const t=curTrip();if(t){t.title=$('title').value.trim();t.d1=$('d1').value;t.d2=$('d2').value;t.updated=Date.now();saveTrips()}}));
+function openTrip(id){const t=R.list.find(x=>x.id===id);if(!t)return;R.cur=id;store.set('cur',id);fillForm(t);resetResult();showView('trip');
+  if(t.from&&t.to)$('f').requestSubmit();else if(t.to){status('Trag deinen Startort ein und tippe auf „Reise planen“. Danach siehst du Route, Einkaufen, Ausflüge und eure Aufgaben.');setTimeout(()=>$('from').focus(),50)}}
+function saveCurrent(){let t=curTrip();if(!t){t=newLocal();R.list.push(t);R.cur=t.id;store.set('cur',t.id)}
+  Object.assign(t,{title:$('title').value.trim(),d1:$('d1').value,d2:$('d2').value,from:st.from,to:st.to,updated:Date.now()});const me=meMember(t);if(me)me.start=st.from;saveTrips();push(t)}
+['title','d1','d2'].forEach(id=>$(id).addEventListener('change',()=>{const t=curTrip();if(t){t.title=$('title').value.trim();t.d1=$('d1').value;t.d2=$('d2').value;t.updated=Date.now();saveTrips();push(t)}}));
 $('newTrip').onclick=newTrip;$('back').onclick=()=>showView('list');$('toList').onclick=()=>showView('list');
 $('toGroup').onclick=()=>tab('group');
-// Mitreisende
-function renderPeople(){const t=curTrip();const P=t?.people||[];
-  $('people').innerHTML=P.length?P.map((n,i)=>`<li class="item"><span class="ic" style="background:#000;color:#fff">${esc(initials(n))}</span><span class="tx" style="align-self:center"><b>${esc(n)}</b></span><button type="button" class="del" data-pi="${i}" aria-label="${esc(n)} entfernen">✕</button></li>`).join(''):'<li class="msg">Noch niemand eingetragen.</li>';
-  $('me').value=store.get('me','');renderShareAlt()}
-$('people').onclick=e=>{const b=e.target.closest('[data-pi]');const t=curTrip();if(b&&t){t.people.splice(+b.dataset.pi,1);t.updated=Date.now();saveTrips();renderPeople()}};
-$('addP').onsubmit=e=>{e.preventDefault();const n=$('pname').value.trim();const t=curTrip();if(!n||!t)return;if(!t.people.includes(n))t.people.push(n);t.updated=Date.now();saveTrips();$('pname').value='';renderPeople()};
-$('me').addEventListener('input',()=>{store.set('me',$('me').value.trim());renderShareAlt()});
-// Einladungslink: die Reise steckt im Link selbst (nach dem #), es braucht keinen Server und kein Konto
+
+// --- Mitreisende & Aufgaben ---
+function renderGroup(){const t=curTrip();if(!t)return;const me=meMember(t);
+  $('syncNote').innerHTML=C.on&&t.cloud?'<p class="note"><span class="dot"></span>Live: Änderungen siehst du und alle Mitreisenden sofort.</p>':'<div class="msg">Gemeinsames Planen ist gerade nicht erreichbar. Deine Änderungen bleiben auf diesem Gerät und werden später übertragen.</div>';
+  $('people').innerHTML=t.members.map(m=>{const n=t.tasks.filter(k=>!k.done&&k.assignee===m.id).length,isMe=m===me;
+    const s=isMe?'Du':t.cloud?(m.user_id?'ist dabei':'eingeladen, noch nicht beigetreten'):'eingetragen';
+    return`<li class="item"><span class="ic" style="background:${m.user_id||!t.cloud?'#000':'#c7c7cc'};color:#fff">${esc(initials(m.name))}</span><span class="tx" style="align-self:center"><b>${esc(m.name)}</b><small>${s}${n?` · ${n} offene Aufgabe${n>1?'n':''}`:''}</small></span>${isMe?'':`<button type="button" class="del" data-pi="${esc(m.id)}" aria-label="${esc(m.name)} entfernen">✕</button>`}</li>`}).join('');
+  if(document.activeElement!==$('me'))$('me').value=me?.name&&me.name!=='Ich'?me.name:myName();
+  $('shareNote').textContent=t.cloud?'Wer den Link öffnet, wird Teil der Reise und plant live mit: Ziel, Datum, Mitreisende und Aufgaben sind bei allen immer gleich. Jeder trägt seinen eigenen Startort ein.':'Sobald die Verbindung steht, wird der Link zu einer Live-Einladung.';
+  const w=$('twho'),keep=w.value;w.innerHTML='<option value="">Für alle</option>'+t.members.map(m=>`<option value="${esc(m.id)}">${m===me?'Ich':esc(m.name)}</option>`).join('');w.value=t.members.some(m=>m.id===keep)?keep:'';
+  renderShareAlt();renderTasks()}
+const TF=[{id:'alle',n:'Alle'},{id:'meine',n:'Meine'},{id:'offen',n:'Offen'},{id:'erledigt',n:'Erledigt'}];
+let taskF='alle';
+function renderTasks(){const t=curTrip();if(!t)return;const me=meMember(t);
+  $('taskChips').innerHTML=TF.map(f=>`<button type="button" class="chip" data-tf="${f.id}" aria-pressed="${f.id===taskF}">${f.n}</button>`).join('');
+  const L=t.tasks.filter(k=>taskF==='alle'||(taskF==='meine'?k.assignee===me?.id||!k.assignee&&!k.done:taskF==='offen'?!k.done:k.done))
+    .sort((a,b)=>(a.done-b.done)||((a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:0));
+  const who=k=>{const m=t.members.find(x=>x.id===k.assignee);return m?(m===me?'Du':m.name):'Für alle'};
+  const late=k=>!k.done&&k.due&&k.due<new Date().toISOString().slice(0,10);
+  $('tasks').innerHTML=L.length?L.map(k=>`<li class="item"><button type="button" class="chk${k.done?' on':''}" data-tg="${esc(k.id)}" aria-pressed="${!!k.done}" aria-label="${esc(k.title)} ${k.done?'wieder öffnen':'als erledigt markieren'}">✓</button><span class="tx" style="align-self:center"><b class="${k.done?'done':''}">${esc(k.title)}</b><small>${k.done?`Erledigt${k.done_by?' von '+esc(k.done_by):''}${k.done_at?' am '+new Date(k.done_at).toLocaleDateString('de-DE',{day:'numeric',month:'short'}):''}`:`${esc(who(k))}${k.due?` · <span style="${late(k)?'color:#d70015;font-weight:600':''}">bis ${dfmt(k.due,0)}</span>`:''}`}</small></span><button type="button" class="del" data-td="${esc(k.id)}" aria-label="Aufgabe löschen">✕</button></li>`).join('')
+    :`<li class="msg">${t.tasks.length?'Hier ist gerade nichts.':'Noch keine Aufgaben. Leg unten die erste an, zum Beispiel „Schlüssel abholen“ oder „Bettwäsche einpacken“.'}</li>`}
+$('taskChips').onclick=e=>{const b=e.target.closest('[data-tf]');if(b){taskF=b.dataset.tf;renderTasks()}};
+$('people').onclick=e=>{const b=e.target.closest('[data-pi]');const t=curTrip();if(!b||!t)return;
+  if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Entfernen?';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='✕'}},3000);return}
+  const id=b.dataset.pi;t.members=t.members.filter(m=>m.id!==id);t.tasks.forEach(k=>{if(k.assignee===id)k.assignee=null});
+  cloud(t,async()=>ok(await sb.from('members').delete().eq('id',id)));renderGroup()};
+$('addP').onsubmit=e=>{e.preventDefault();const n=$('pname').value.trim();const t=curTrip();if(!n||!t)return;
+  if(t.members.some(m=>m.name.toLowerCase()===n.toLowerCase())){toast(n+' ist schon dabei.');return}
+  const m={id:uid(),trip_id:t.id,user_id:null,name:n,created_at:new Date().toISOString()};t.members.push(m);
+  cloud(t,async()=>ok(await sb.from('members').insert({id:m.id,trip_id:t.id,name:n})));$('pname').value='';renderGroup()};
+let nameT=null;
+$('me').addEventListener('input',()=>{const n=$('me').value.trim();store.set('me',n);const t=curTrip(),me=meMember(t);if(me&&n){me.name=n;saveTrips();clearTimeout(nameT);nameT=setTimeout(()=>cloud(t,async()=>ok(await sb.from('members').update({name:n}).eq('id',me.id))),700)}renderShareAlt()});
+$('addT').onsubmit=e=>{e.preventDefault();const t=curTrip(),title=$('tname').value.trim();if(!t||!title)return;
+  const k={id:uid(),trip_id:t.id,title,assignee:$('twho').value||null,due:$('tdue').value||null,done:false,created_at:new Date().toISOString()};t.tasks.push(k);
+  cloud(t,async()=>ok(await sb.from('tasks').insert({id:k.id,trip_id:t.id,title,assignee:k.assignee,due:k.due})));$('tname').value='';$('tdue').value='';if(taskF==='erledigt')taskF='alle';renderGroup()};
+$('tasks').onclick=e=>{const t=curTrip();if(!t)return;
+  const g=e.target.closest('[data-tg]');
+  if(g){const k=t.tasks.find(x=>x.id===g.dataset.tg);if(!k)return;k.done=!k.done;k.done_by=k.done?(meMember(t)?.name||myName()||null):null;k.done_at=k.done?new Date().toISOString():null;
+    cloud(t,async()=>ok(await sb.from('tasks').update({done:k.done,done_by:k.done_by,done_at:k.done_at}).eq('id',k.id)));renderGroup();return}
+  const d=e.target.closest('[data-td]');
+  if(d){if(!d.dataset.sure){d.dataset.sure=1;d.textContent='Löschen?';setTimeout(()=>{if(d.isConnected){delete d.dataset.sure;d.textContent='✕'}},3000);return}
+    const id=d.dataset.td;t.tasks=t.tasks.filter(x=>x.id!==id);cloud(t,async()=>ok(await sb.from('tasks').delete().eq('id',id)));renderGroup()}};
+
+// --- Einladen ---
 const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const b64d=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
 const pt=o=>o&&{lat:+o.lat.toFixed(5),lon:+o.lon.toFixed(5),name:o.name};
-function inviteData(){const t=curTrip();if(!t)return null;const me=$('me').value.trim();
-  const url=location.href.split('#')[0]+'#reise='+b64e({v:1,id:t.id,title:t.title,d1:t.d1,d2:t.d2,from:pt(t.from),to:pt(t.to),people:t.people,by:me,u:t.updated});
-  const text=`${me||'Jemand'} lädt dich zur Reise „${ttl(t)}“ ein${dates(t)?' ('+dates(t)+')':''}. Öffne den Link, dann hast du Route, Einkaufen und Ausflüge im Ferienhaus-Planer:`;
+function inviteData(){const t=curTrip();if(!t)return null;const me=$('me').value.trim();const base=location.href.split('#')[0];
+  const url=t.cloud&&t.join_code?base+'#join='+t.join_code:base+'#reise='+b64e({v:1,id:t.id,title:t.title,d1:t.d1,d2:t.d2,from:pt(t.from),to:pt(t.to),people:t.members.filter(m=>m!==meMember(t)).map(m=>m.name),by:me});
+  const text=`${me||'Jemand'} lädt dich zur Reise „${ttl(t)}“ ein${dates(t)?' ('+dates(t)+')':''}. Öffne den Link, dann planen wir gemeinsam im Ferienhaus-Planer: Route, Einkaufen, Ausflüge und Aufgaben.`;
   return{url,text,title:'Einladung: '+ttl(t)}}
 function renderShareAlt(){const d=inviteData();if(!d){$('shareAlt').innerHTML='';return}
   $('shareAlt').innerHTML=`<a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(d.text+' '+d.url)}">WhatsApp</a><a class="btn ghost sm" href="mailto:?subject=${encodeURIComponent(d.title)}&body=${encodeURIComponent(d.text+'\n\n'+d.url)}">E-Mail</a>`}
@@ -522,18 +644,41 @@ $('share').onclick=async()=>{if(!curTrip()){status('Plane die Reise zuerst, dann
   if(navigator.share){try{await navigator.share({title:d.title,text:d.text,url:d.url});return}catch(e){if(e.name==='AbortError')return}}
   $('copy').click()};
 $('copy').onclick=async()=>{const d=inviteData();if(!d)return;try{await navigator.clipboard.writeText(d.url);$('copy').textContent='Kopiert ✓'}catch{prompt?.call(window,'Link kopieren:',d.url)}setTimeout(()=>$('copy').textContent='Link kopieren',1800)};
-// Einladung beim Öffnen des Links annehmen
+const clearHash=()=>{$('inviteBox').innerHTML='';history.replaceState(null,'',location.pathname+location.search)};
+const box=(h,head)=>{$('inviteBox').innerHTML=`<div class="invite"><img src="icon-192.png" alt=""><div style="flex:1">${head?`<b>${head}</b>`:''}${h}</div></div>`};
+// Live-Einladung: #join=<Code>
+async function checkJoin(code){showView('list');$('inviteBox').innerHTML='<div class="msg load">Einladung wird geladen …</div>';
+  if(!await cloudReady){box(`<p class="note">Die Einladung konnte nicht geladen werden. Prüfe deine Internetverbindung und öffne den Link noch einmal.</p><div class="row"><button type="button" id="inNo">OK</button></div>`,'Keine Verbindung');$('inNo').onclick=clearHash;return}
+  let d;try{d=ok(await sb.rpc('peek_trip',{p_code:code}))}catch(e){console.warn(e)}
+  if(!d){box(`<p class="note">Diese Einladung ist ungültig oder die Reise wurde gelöscht.</p><div class="row"><button type="button" id="inNo">OK</button></div>`,'Einladung nicht gefunden');$('inNo').onclick=clearHash;return}
+  if(d.member){clearHash();await queue(syncAll);openTrip(d.id);return}
+  const info=[d.d1&&d.d2?`${dfmt(d.d1)} – ${dfmt(d.d2)}`:'',place(d.dest)].filter(Boolean).join(' · ');
+  box(`<small class="note">${esc(info)}</small>${d.open.length?`<p style="margin:12px 0 0;font-weight:600">Wer bist du?</p><div class="row">${d.open.map(m=>`<button type="button" class="ghost" data-claim="${esc(m.id)}" data-n="${esc(m.name)}">Ich bin ${esc(m.name)}</button>`).join('')}</div><p class="note" style="margin:4px 0">Oder mit einem anderen Namen beitreten:</p>`:'<p class="note" style="margin:10px 0 4px">Wie heißt du?</p>'}<div class="field"><input id="jname" placeholder="Dein Name" value="${esc(myName())}" aria-label="Dein Name"><button type="button" id="jGo" class="sm">Beitreten</button></div><div class="row"><button type="button" class="link" id="inNo">Nicht jetzt</button></div>`,
+    `${esc(d.by||'Jemand')} lädt dich zur Reise „${esc(d.title||(d.dest?'Urlaub in '+place(d.dest):'Neue Reise'))}“ ein`);
+  const join=async(claim,name)=>{$('inviteBox').querySelectorAll('button').forEach(b=>b.disabled=true);
+    try{const id=ok(await sb.rpc('join_trip',{p_code:code,p_name:name,p_claim:claim}));store.set('me',name);clearHash();await queue(syncAll);openTrip(id);toast('Du bist jetzt bei „'+ttl(curTrip()||{title:d.title})+'“ dabei.')}
+    catch(e){console.warn(e);$('inviteBox').querySelectorAll('button').forEach(b=>b.disabled=false);toast('Beitreten hat nicht geklappt. Bitte versuch es noch einmal.')}};
+  $('inviteBox').querySelectorAll('[data-claim]').forEach(b=>b.onclick=()=>join(b.dataset.claim,b.dataset.n));
+  $('jGo').onclick=()=>{const n=$('jname').value.trim();if(!n){$('jname').focus();return}join(null,n)};
+  $('inNo').onclick=()=>{clearHash();showView(R.list.length?'list':'trip')}}
+// ältere Einladungslinks (#reise=…) mit den Reisedaten im Link
 function checkInvite(){const m=/^#reise=([\w-]+)$/.exec(location.hash);if(!m)return false;let d;try{d=b64d(m[1])}catch{return false}
-  const t={id:d.id,title:d.title||'',d1:d.d1||'',d2:d.d2||'',from:d.from,to:d.to,people:d.people||[]};
+  const t={...newLocal(),id:d.id||uid(),title:d.title||'',d1:d.d1||'',d2:d.d2||'',from:d.from,to:d.to};
+  t.members=[...t.members.slice(0,1),...(d.people||[]).map(n=>({id:uid(),user_id:null,name:n}))];t.members[0].start=d.from;
   const known=R.list.find(x=>x.id===t.id);
-  $('inviteBox').innerHTML=`<div class="invite"><img src="icon-192.png" alt=""><div style="flex:1"><b>${esc(d.by||'Jemand')} lädt dich zur Reise „${esc(ttl(t))}“ ein</b><small class="note">${esc([dates(t),place(t.to)].filter(Boolean).join(' · '))}</small><div class="row"><button type="button" id="inYes">${known?'Reise aktualisieren':'Reise übernehmen'}</button><button type="button" class="ghost" id="inNo">Nicht jetzt</button></div></div></div>`;
-  const done=()=>{$('inviteBox').innerHTML='';history.replaceState(null,'',location.pathname+location.search)};
-  $('inYes').onclick=()=>{if(known)Object.assign(known,t,{updated:Date.now()});else R.list.push({...t,updated:Date.now()});saveTrips();done();openTrip(t.id)};
-  $('inNo').onclick=()=>{done();showView(R.list.length?'list':'trip')};
+  box(`<small class="note">${esc([dates(t),place(t.to)].filter(Boolean).join(' · '))}</small><div class="row"><button type="button" id="inYes">${known?'Reise aktualisieren':'Reise übernehmen'}</button><button type="button" class="ghost" id="inNo">Nicht jetzt</button></div>`,`${esc(d.by||'Jemand')} lädt dich zur Reise „${esc(ttl(t))}“ ein`);
+  $('inYes').onclick=()=>{if(known)Object.assign(known,{title:t.title,d1:t.d1,d2:t.d2,to:t.to});else R.list.push(t);saveTrips();clearHash();openTrip(t.id);push(known||t)};
+  $('inNo').onclick=()=>{clearHash();showView(R.list.length?'list':'trip')};
   showView('list');return true}
-// Start: Einladung, sonst die zuletzt offene Reise, sonst die Übersicht
-if(!checkInvite()){const c=store.get('cur',null);if(c&&R.list.some(t=>t.id===c))openTrip(c);else if(R.list.length)showView('list');else newTrip()}
-window.addEventListener('hashchange',checkInvite);
+function route0(){const j=/^#join=([0-9a-f]{6,64})$/.exec(location.hash);if(j){checkJoin(j[1]);return true}return checkInvite()}
+// Start: zuerst sofort die Daten vom Gerät zeigen, dann mit der Cloud abgleichen
+const cloudReady=cloudInit();
+if(!route0()){const c=store.get('cur',null);if(c&&R.list.some(t=>t.id===c))openTrip(c);else if(R.list.length)showView('list');else newTrip()}
+window.addEventListener('hashchange',route0);
+cloudReady.then(async on=>{if(!on)return;realtime();
+  const b=JSON.stringify(curTrip()?.to||null);
+  try{await queue(async()=>{await syncAll();for(const t of R.list.filter(x=>!x.cloud&&(x.to||x.title)))await migrate(t);if(R.list.some(x=>!x.cloud))return;await syncAll()})}catch(e){console.warn(e)}
+  afterSync(b)});
 
 // ---------- Live-Navigation ----------
 const nav={watch:null,voice:true,follow:true,next:1,off:0,said:{},me:null,rerouting:false,lock:null};
